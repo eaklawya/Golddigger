@@ -1,0 +1,7 @@
+{
+  "name": "ReddyBook",
+  "description": "Premium Sports & Cricket Exchange Companion, Live Match Center, Odds Calculator & Ledger Wallet",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
