@@ -14,7 +14,8 @@ enum class AppTab(val title: String, val iconName: String) {
     MATCH_CENTER("Match Center", "analytics"),
     CALCULATOR("Bookie Tools", "calculate"),
     PASSBOOK("My Ledger", "receipt_long"),
-    VIP_CLUB("Tips & Help", "stars")
+    VIP_CLUB("Tips & Help", "stars"),
+    ADMIN("Admin Panel", "admin_panel_settings")
 }
 
 data class ActiveBetSlip(
@@ -42,6 +43,9 @@ data class CalculatorState(
 )
 
 data class ExchangeUiState(
+    val isLoggedIn: Boolean = false,
+    val isAdmin: Boolean = false,
+    val currentUsername: String = "",
     val selectedTab: AppTab = AppTab.EXCHANGE,
     val selectedSport: SportType = SportType.CRICKET,
     val searchQuery: String = "",
@@ -62,7 +66,19 @@ data class ExchangeUiState(
     val isFFRegisterDialogOpen: Boolean = false,
     val isFFRoomCredentialsOpen: Boolean = false,
     val isFFLeaderboardOpen: Boolean = false,
-    val isFFHostDialogOpen: Boolean = false
+    val isFFHostDialogOpen: Boolean = false,
+
+    // Admin Panel State
+    val selectedAdminTab: AdminTab = AdminTab.DASHBOARD,
+    val isAdminAuthenticated: Boolean = false,
+    val adminSecurityKeyInput: String = "",
+    val adminSelectedUserId: String? = null,
+    val adminSelectedMatchId: String? = null,
+    val isAddMatchDialogOpen: Boolean = false,
+    val isAdjustBalanceDialogOpen: Boolean = false,
+    val isSettleMatchDialogOpen: Boolean = false,
+    val isEditOddsDialogOpen: Boolean = false,
+    val isEditFFRoomDialogOpen: Boolean = false
 )
 
 class ExchangeViewModel(
@@ -76,6 +92,12 @@ class ExchangeViewModel(
     val expertTips = repository.expertTips
     val communityChats = repository.communityChats
     val ffTournaments = repository.ffTournaments
+
+    // Admin State Flows
+    val adminStats = repository.adminStats
+    val managedUsers = repository.managedUsers
+    val financialRequests = repository.financialRequests
+    val auditLogs = repository.auditLogs
 
     private val _uiState = MutableStateFlow(ExchangeUiState())
     val uiState: StateFlow<ExchangeUiState> = _uiState.asStateFlow()
@@ -364,6 +386,205 @@ class ExchangeViewModel(
             it.copy(
                 isFFHostDialogOpen = false,
                 notificationMessage = "🔥 Custom Free Fire Tournament '$title' Created Successfully!"
+            )
+        }
+    }
+
+    // ==================== ADMIN ACTIONS ====================
+    fun selectAdminTab(tab: AdminTab) {
+        _uiState.update { it.copy(selectedAdminTab = tab) }
+    }
+
+    fun openAdminAddMatchDialog(open: Boolean) {
+        _uiState.update { it.copy(isAddMatchDialogOpen = open) }
+    }
+
+    fun openAdminAdjustBalanceDialog(userId: String?) {
+        _uiState.update { it.copy(isAdjustBalanceDialogOpen = userId != null, adminSelectedUserId = userId) }
+    }
+
+    fun openAdminSettleMatchDialog(matchId: String?) {
+        _uiState.update { it.copy(isSettleMatchDialogOpen = matchId != null, adminSelectedMatchId = matchId) }
+    }
+
+    fun openAdminEditOddsDialog(matchId: String?) {
+        _uiState.update { it.copy(isEditOddsDialogOpen = matchId != null, adminSelectedMatchId = matchId) }
+    }
+
+    fun openAdminEditFFRoomDialog(tourneyId: String?) {
+        _uiState.update { it.copy(isEditFFRoomDialogOpen = tourneyId != null, selectedFFTourneyId = tourneyId) }
+    }
+
+    fun approveDepositOrWithdraw(reqId: String) {
+        val success = repository.approveFinancialRequest(reqId)
+        if (success) {
+            _uiState.update { it.copy(notificationMessage = "✅ Financial Request $reqId Approved & Settled Successfully!") }
+        }
+    }
+
+    fun rejectDepositOrWithdraw(reqId: String, reason: String) {
+        val success = repository.rejectFinancialRequest(reqId, reason)
+        if (success) {
+            _uiState.update { it.copy(notificationMessage = "❌ Financial Request $reqId has been Rejected.") }
+        }
+    }
+
+    fun toggleUserBlock(userId: String) {
+        repository.toggleUserBlockStatus(userId)
+        _uiState.update { it.copy(notificationMessage = "User status updated successfully.") }
+    }
+
+    fun toggleUserBetting(userId: String) {
+        repository.toggleUserBettingSuspension(userId)
+        _uiState.update { it.copy(notificationMessage = "User betting status toggled.") }
+    }
+
+    fun adjustUserWalletBalance(userId: String, delta: Long, reason: String) {
+        repository.adjustUserBalance(userId, delta, reason)
+        _uiState.update {
+            it.copy(
+                isAdjustBalanceDialogOpen = false,
+                adminSelectedUserId = null,
+                notificationMessage = "💰 User wallet adjusted by ₹$delta ($reason)"
+            )
+        }
+    }
+
+    fun updateMatchOddsAdmin(matchId: String, teamABack: Double, teamALay: Double, teamBBack: Double, teamBLay: Double) {
+        repository.updateMatchOddsByAdmin(matchId, teamABack, teamALay, teamBBack, teamBLay)
+        _uiState.update {
+            it.copy(
+                isEditOddsDialogOpen = false,
+                adminSelectedMatchId = null,
+                notificationMessage = "⚡ Live odds updated on match $matchId"
+            )
+        }
+    }
+
+    fun setMatchStatusAdmin(matchId: String, status: MatchStatus) {
+        repository.updateMatchStatusByAdmin(matchId, status)
+        _uiState.update { it.copy(notificationMessage = "Match status switched to ${status.name}") }
+    }
+
+    fun settleMatchResultAdmin(matchId: String, winningTeam: String) {
+        repository.settleMatchResult(matchId, winningTeam)
+        _uiState.update {
+            it.copy(
+                isSettleMatchDialogOpen = false,
+                adminSelectedMatchId = null,
+                notificationMessage = "🏆 Match $matchId Settled. Winner: $winningTeam. Bets Paid Out!"
+            )
+        }
+    }
+
+    fun addNewFixtureAdmin(
+        tournament: String,
+        teamA: String,
+        teamAShort: String,
+        teamAFlag: String,
+        teamB: String,
+        teamBShort: String,
+        teamBFlag: String,
+        venue: String,
+        oddsA: Double,
+        oddsB: Double
+    ) {
+        val newMatch = CricketMatch(
+            id = "m_admin_${System.currentTimeMillis() % 100000}",
+            sport = SportType.CRICKET,
+            tournament = tournament,
+            teamA = teamA,
+            teamAShort = teamAShort,
+            teamAFlag = teamAFlag,
+            teamB = teamB,
+            teamBShort = teamBShort,
+            teamBFlag = teamBFlag,
+            teamAScore = "Yet to bat",
+            teamAOvers = "0.0",
+            teamBScore = "Yet to bat",
+            teamBOvers = "0.0",
+            status = MatchStatus.UPCOMING,
+            statusMessage = "Fixture Created by Bookmaker Desk",
+            venue = venue,
+            pitchReport = "Standard balanced surface with dry bounce.",
+            currentRunRate = 0.0,
+            matchOdds = MatchOdds(
+                teamABack = oddsA,
+                teamALay = oddsA + 0.04,
+                teamBBack = oddsB,
+                teamBLay = oddsB + 0.04
+            ),
+            fancyMarkets = listOf(
+                FancyMarket(id = "f_admin_1", title = "1st Innings 6 Over Session", category = "Session", yesScore = 52, noScore = 50),
+                FancyMarket(id = "f_admin_2", title = "Match Total Sixes", category = "Special", yesScore = 14, noScore = 13)
+            ),
+            recentBalls = emptyList(),
+            tossInfo = "Toss Scheduled before start",
+            totalMatchedVolume = "₹10.0L"
+        )
+        repository.addNewMatch(newMatch)
+        _uiState.update {
+            it.copy(
+                isAddMatchDialogOpen = false,
+                notificationMessage = "🏏 Fixture '$teamA vs $teamB' Published to Exchange!"
+            )
+        }
+    }
+
+    fun updateFFRoomAdmin(tourneyId: String, roomId: String, pass: String) {
+        repository.updateFFTournamentRoom(tourneyId, roomId, pass)
+        _uiState.update {
+            it.copy(
+                isEditFFRoomDialogOpen = false,
+                selectedFFTourneyId = null,
+                notificationMessage = "🎮 Room Credentials Updated (ID: $roomId)"
+            )
+        }
+    }
+
+    fun updateFFStatusAdmin(tourneyId: String, status: FFTournamentStatus) {
+        repository.updateFFTournamentStatus(tourneyId, status)
+        _uiState.update { it.copy(notificationMessage = "Free Fire Tournament status changed to ${status.name}") }
+    }
+
+    fun verifyAdminCredentials(adminId: String, pass: String): Boolean {
+        return adminId.trim() == "7717753123" && pass.trim() == "TOXIC12"
+    }
+
+    fun login(isAdmin: Boolean, username: String) {
+        _uiState.update {
+            it.copy(
+                isLoggedIn = true,
+                isAdmin = isAdmin,
+                isAdminAuthenticated = isAdmin,
+                currentUsername = username,
+                selectedTab = if (isAdmin) AppTab.ADMIN else AppTab.EXCHANGE,
+                notificationMessage = if (isAdmin) "🛡️ Master Admin Desk Authenticated" else "Welcome back, $username!"
+            )
+        }
+    }
+
+    fun register(fullName: String, phone: String, pass: String) {
+        _uiState.update {
+            it.copy(
+                isLoggedIn = true,
+                isAdmin = false,
+                isAdminAuthenticated = false,
+                currentUsername = fullName,
+                selectedTab = AppTab.EXCHANGE,
+                notificationMessage = "🎉 Account Created Successfully! Welcome to Cricket & FF Arena."
+            )
+        }
+    }
+
+    fun logout() {
+        _uiState.update {
+            it.copy(
+                isLoggedIn = false,
+                isAdmin = false,
+                isAdminAuthenticated = false,
+                selectedTab = AppTab.EXCHANGE,
+                notificationMessage = "Logged out successfully"
             )
         }
     }

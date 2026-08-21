@@ -60,168 +60,39 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(DarkBackground),
-        contentPadding = PaddingValues(bottom = 90.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 90.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Hero Visual Banner
+        // Search and Quick Filter Bar
         item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .height(130.dp),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, HighDensityPrimary.copy(alpha = 0.25f))
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.hero_cricket_exchange_1787280051866),
-                        contentDescription = "Hero Exchange Banner",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChanged,
+                placeholder = { Text("Search IPL, Cricket Matches, Teams...", fontSize = 12.sp, color = HighDensityTextMuted) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search",
+                        tint = HighDensityPrimary,
+                        modifier = Modifier.size(18.dp)
                     )
-
-                    // Gradient scrim
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        Color(0xFF21005D).copy(alpha = 0.95f),
-                                        Color(0xFF381E72).copy(alpha = 0.75f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
-
-                    // Banner Text Content
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(
-                                color = LivePulseRed,
-                                shape = RoundedCornerShape(4.dp)
-                            ) {
-                                Text(
-                                    text = "FASTEST ODDS",
-                                    color = Color.White,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Black,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                            Text(
-                                text = "⚡ 0% COMMISSION",
-                                color = HighDensityPrimaryContainer,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = "PREMIUM SPORTS EXCHANGE",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                        Text(
-                            text = "Live In-Play Back & Lay • Fancy Sessions • 1-Click Cashout",
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 10.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        // Free Fire Tournament Quick Launch Card
-        item {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB800).copy(alpha = 0.4f)),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF2B0E11)),
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = HighDensityPrimary,
+                    unfocusedBorderColor = HighDensityBorder,
+                    focusedContainerColor = HighDensitySurfaceElevated,
+                    unfocusedContainerColor = HighDensitySurfaceElevated,
+                    focusedTextColor = HighDensityTextPrimary,
+                    unfocusedTextColor = HighDensityTextPrimary
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
-                    .clickable { onNavigateToFreeFire() }
-                    .testTag("home_free_fire_banner")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            color = Color(0xFFFFB800),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "🔥 FF",
-                                color = Color.Black,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "FREE FIRE TOURNAMENTS",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Black
-                                )
-                                Surface(
-                                    color = LivePulseRed,
-                                    shape = RoundedCornerShape(4.dp)
-                                ) {
-                                    Text(
-                                        text = "LIVE",
-                                        color = Color.White,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Black,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Daily ₹2,50,000+ Prize Pool • Solo, Duo & Squad 4v4",
-                                color = Color(0xFFFFD54F),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Open Free Fire",
-                        tint = Color(0xFFFFB800),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+                    .height(48.dp)
+                    .testTag("search_input")
+            )
         }
 
         // Sport Category Tabs

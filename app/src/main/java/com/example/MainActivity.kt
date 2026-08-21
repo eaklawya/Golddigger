@@ -56,6 +56,12 @@ fun ReddyBookApp(
     val communityChats by viewModel.communityChats.collectAsStateWithLifecycle()
     val ffTournaments by viewModel.ffTournaments.collectAsStateWithLifecycle()
 
+    // Admin State Flows
+    val adminStats by viewModel.adminStats.collectAsStateWithLifecycle()
+    val managedUsers by viewModel.managedUsers.collectAsStateWithLifecycle()
+    val financialRequests by viewModel.financialRequests.collectAsStateWithLifecycle()
+    val auditLogs by viewModel.auditLogs.collectAsStateWithLifecycle()
+
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Display snackbar whenever a notification message arrives
@@ -66,64 +72,83 @@ fun ReddyBookApp(
         }
     }
 
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkBackground),
-        topBar = {
-            TopExchangeBar(
-                userProfile = userProfile,
-                onDepositClick = { viewModel.openDepositDialog(true) }
-            )
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = HighDensitySurfaceElevated,
-                tonalElevation = 3.dp,
-                windowInsets = WindowInsets.navigationBars,
-                modifier = Modifier.testTag("bottom_nav_bar")
-            ) {
-                AppTab.values().forEach { tab ->
-                    val isSelected = uiState.selectedTab == tab
-                    val icon = when (tab) {
-                        AppTab.EXCHANGE -> Icons.Default.SportsCricket
-                        AppTab.FREE_FIRE -> Icons.Default.SportsEsports
-                        AppTab.MATCH_CENTER -> Icons.Default.Assessment
-                        AppTab.CALCULATOR -> Icons.Default.Calculate
-                        AppTab.PASSBOOK -> Icons.Default.ReceiptLong
-                        AppTab.VIP_CLUB -> Icons.Default.Stars
-                    }
-
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = { viewModel.selectTab(tab) },
-                        icon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = tab.title,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = tab.title,
-                                fontSize = 9.sp,
-                                maxLines = 1,
-                                fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = HighDensityOnPrimaryContainer,
-                            selectedTextColor = HighDensityOnPrimaryContainer,
-                            indicatorColor = HighDensityPrimaryContainer,
-                            unselectedIconColor = HighDensityTextSecondary,
-                            unselectedTextColor = HighDensityTextSecondary
-                        ),
-                        modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
-                    )
-                }
+    if (!uiState.isLoggedIn) {
+        AuthScreen(
+            onLoginSuccess = { isAdmin, username ->
+                viewModel.login(isAdmin, username)
+            },
+            onRegisterSuccess = { fullName, phone, password ->
+                viewModel.register(fullName, phone, password)
             }
-        },
+        )
+    } else {
+        val visibleTabs = if (uiState.isAdmin) {
+            AppTab.entries
+        } else {
+            AppTab.entries.filter { it != AppTab.ADMIN }
+        }
+
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DarkBackground),
+            topBar = {
+                TopExchangeBar(
+                    userProfile = userProfile,
+                    onDepositClick = { viewModel.openDepositDialog(true) },
+                    onAdminClick = if (uiState.isAdmin) { { viewModel.selectTab(AppTab.ADMIN) } } else null,
+                    onLogoutClick = { viewModel.logout() }
+                )
+            },
+            bottomBar = {
+                NavigationBar(
+                    containerColor = HighDensitySurfaceElevated,
+                    tonalElevation = 3.dp,
+                    windowInsets = WindowInsets.navigationBars,
+                    modifier = Modifier.testTag("bottom_nav_bar")
+                ) {
+                    visibleTabs.forEach { tab ->
+                        val isSelected = uiState.selectedTab == tab
+                        val icon = when (tab) {
+                            AppTab.EXCHANGE -> Icons.Default.SportsCricket
+                            AppTab.FREE_FIRE -> Icons.Default.SportsEsports
+                            AppTab.MATCH_CENTER -> Icons.Default.Assessment
+                            AppTab.CALCULATOR -> Icons.Default.Calculate
+                            AppTab.PASSBOOK -> Icons.Default.ReceiptLong
+                            AppTab.VIP_CLUB -> Icons.Default.Stars
+                            AppTab.ADMIN -> Icons.Default.AdminPanelSettings
+                        }
+
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = { viewModel.selectTab(tab) },
+                            icon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = tab.title,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.title,
+                                    fontSize = 8.5.sp,
+                                    maxLines = 1,
+                                    fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = HighDensityOnPrimaryContainer,
+                                selectedTextColor = HighDensityOnPrimaryContainer,
+                                indicatorColor = HighDensityPrimaryContainer,
+                                unselectedIconColor = HighDensityTextSecondary,
+                                unselectedTextColor = HighDensityTextSecondary
+                            ),
+                            modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+            },
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -210,6 +235,29 @@ fun ReddyBookApp(
                         onSendMessage = { viewModel.postChatMessage(it) }
                     )
                 }
+                AppTab.ADMIN -> {
+                    AdminPanelScreen(
+                        adminStats = adminStats,
+                        managedUsers = managedUsers,
+                        financialRequests = financialRequests,
+                        auditLogs = auditLogs,
+                        matches = matches,
+                        ffTournaments = ffTournaments,
+                        selectedAdminTab = uiState.selectedAdminTab,
+                        onTabSelected = { viewModel.selectAdminTab(it) },
+                        onApproveFinancialRequest = { viewModel.approveDepositOrWithdraw(it) },
+                        onRejectFinancialRequest = { id, reason -> viewModel.rejectDepositOrWithdraw(id, reason) },
+                        onToggleUserBlock = { viewModel.toggleUserBlock(it) },
+                        onToggleUserBetting = { viewModel.toggleUserBetting(it) },
+                        onOpenAdjustBalance = { viewModel.openAdminAdjustBalanceDialog(it) },
+                        onOpenAddMatch = { viewModel.openAdminAddMatchDialog(true) },
+                        onOpenEditOdds = { viewModel.openAdminEditOddsDialog(it) },
+                        onOpenSettleMatch = { viewModel.openAdminSettleMatchDialog(it) },
+                        onSetMatchStatus = { matchId, status -> viewModel.setMatchStatusAdmin(matchId, status) },
+                        onOpenEditFFRoom = { viewModel.openAdminEditFFRoomDialog(it) },
+                        onSetFFStatus = { tourneyId, status -> viewModel.updateFFStatusAdmin(tourneyId, status) }
+                    )
+                }
             }
 
             // Bet Slip Bottom Sheet Modal
@@ -290,6 +338,70 @@ fun ReddyBookApp(
                     }
                 )
             }
+
+            // Admin Add Match Dialog
+            if (uiState.isAddMatchDialogOpen) {
+                AdminAddMatchDialog(
+                    onDismiss = { viewModel.openAdminAddMatchDialog(false) },
+                    onConfirm = { tourney, tA, sA, fA, tB, sB, fB, ven, oA, oB ->
+                        viewModel.addNewFixtureAdmin(tourney, tA, sA, fA, tB, sB, fB, ven, oA, oB)
+                    }
+                )
+            }
+
+            // Admin Adjust User Balance Dialog
+            if (uiState.isAdjustBalanceDialogOpen && uiState.adminSelectedUserId != null) {
+                AdminAdjustBalanceDialog(
+                    userId = uiState.adminSelectedUserId!!,
+                    onDismiss = { viewModel.openAdminAdjustBalanceDialog(null) },
+                    onConfirm = { delta, reason ->
+                        viewModel.adjustUserWalletBalance(uiState.adminSelectedUserId!!, delta, reason)
+                    }
+                )
+            }
+
+            // Admin Edit Odds Dialog
+            if (uiState.isEditOddsDialogOpen && uiState.adminSelectedMatchId != null) {
+                val match = matches.find { it.id == uiState.adminSelectedMatchId }
+                if (match != null) {
+                    AdminEditOddsDialog(
+                        match = match,
+                        onDismiss = { viewModel.openAdminEditOddsDialog(null) },
+                        onConfirm = { aB, aL, bB, bL ->
+                            viewModel.updateMatchOddsAdmin(match.id, aB, aL, bB, bL)
+                        }
+                    )
+                }
+            }
+
+            // Admin Settle Match Dialog
+            if (uiState.isSettleMatchDialogOpen && uiState.adminSelectedMatchId != null) {
+                val match = matches.find { it.id == uiState.adminSelectedMatchId }
+                if (match != null) {
+                    AdminSettleMatchDialog(
+                        match = match,
+                        onDismiss = { viewModel.openAdminSettleMatchDialog(null) },
+                        onConfirmWinner = { winner ->
+                            viewModel.settleMatchResultAdmin(match.id, winner)
+                        }
+                    )
+                }
+            }
+
+            // Admin Edit FF Room Dialog
+            if (uiState.isEditFFRoomDialogOpen && uiState.selectedFFTourneyId != null) {
+                val tourney = ffTournaments.find { it.id == uiState.selectedFFTourneyId }
+                if (tourney != null) {
+                    AdminEditFFRoomDialog(
+                        tournament = tourney,
+                        onDismiss = { viewModel.openAdminEditFFRoomDialog(null) },
+                        onConfirm = { roomId, pass ->
+                            viewModel.updateFFRoomAdmin(tourney.id, roomId, pass)
+                        }
+                    )
+                }
+            }
         }
     }
+}
 }

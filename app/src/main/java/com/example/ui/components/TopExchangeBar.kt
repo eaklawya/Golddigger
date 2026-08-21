@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Shield
@@ -29,6 +30,8 @@ import com.example.ui.theme.*
 fun TopExchangeBar(
     userProfile: UserProfile,
     onDepositClick: () -> Unit,
+    onAdminClick: (() -> Unit)? = null,
+    onLogoutClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // Pulse animation for LIVE badge
@@ -129,11 +132,42 @@ fun TopExchangeBar(
                     }
                 }
 
-                // Balance Pill with Quick Deposit Button
+                // Balance Pill with Quick Deposit Button and Admin Desk button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Admin Quick Switcher
+                    if (onAdminClick != null) {
+                        Surface(
+                            color = Color(0xFFE53935).copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE53935).copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onAdminClick() }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = "Admin Desk",
+                                    tint = Color(0xFFE53935),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "ADMIN",
+                                    color = Color(0xFFE53935),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+
                     // VIP Badge
                     Surface(
                         color = HighDensityPrimaryContainer,
@@ -145,12 +179,6 @@ fun TopExchangeBar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = "VIP",
-                                tint = HighDensityOnPrimaryContainer,
-                                modifier = Modifier.size(12.dp)
-                            )
                             Text(
                                 text = "VIP",
                                 color = HighDensityOnPrimaryContainer,
@@ -201,6 +229,20 @@ fun TopExchangeBar(
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
+                        }
+                    }
+
+                    if (onLogoutClick != null) {
+                        IconButton(
+                            onClick = onLogoutClick,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "Log Out",
+                                tint = HighDensityTextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }

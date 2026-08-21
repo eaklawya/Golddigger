@@ -44,6 +44,7 @@ val LossRedSurface = Color(0xFFFEF2F2)
 val LossRedBorder = Color(0xFFFECACA)
 
 val LivePulseRed = Color(0xFFE11D48)
+val LivePulseGreen = Color(0xFF059669)
 val WarningAmber = Color(0xFFD97706)
 val WarningAmberSurface = Color(0xFFFFFBEB)
 

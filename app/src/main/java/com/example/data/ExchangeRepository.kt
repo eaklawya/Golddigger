@@ -44,6 +44,217 @@ class ExchangeRepository {
     private val _ffTournaments = MutableStateFlow<List<FreeFireTournament>>(getInitialFFTournaments())
     val ffTournaments: StateFlow<List<FreeFireTournament>> = _ffTournaments.asStateFlow()
 
+    // Admin State Management
+    private val _adminStats = MutableStateFlow(AdminSystemStats())
+    val adminStats: StateFlow<AdminSystemStats> = _adminStats.asStateFlow()
+
+    private val _managedUsers = MutableStateFlow<List<ManagedUser>>(getInitialManagedUsers())
+    val managedUsers: StateFlow<List<ManagedUser>> = _managedUsers.asStateFlow()
+
+    private val _financialRequests = MutableStateFlow<List<FinancialRequest>>(getInitialFinancialRequests())
+    val financialRequests: StateFlow<List<FinancialRequest>> = _financialRequests.asStateFlow()
+
+    private val _auditLogs = MutableStateFlow<List<AdminAuditLog>>(getInitialAuditLogs())
+    val auditLogs: StateFlow<List<AdminAuditLog>> = _auditLogs.asStateFlow()
+
+    fun approveFinancialRequest(requestId: String): Boolean {
+        val req = _financialRequests.value.find { it.id == requestId } ?: return false
+        if (req.status != RequestStatus.PENDING) return false
+
+        _financialRequests.update { list ->
+            list.map {
+                if (it.id == requestId) it.copy(status = RequestStatus.APPROVED, remarks = "Approved by Admin") else it
+            }
+        }
+
+        if (req.type == FinancialRequestType.DEPOSIT) {
+            // Update user balance
+            _managedUsers.update { users ->
+                users.map { u ->
+                    if (u.id == req.userId) u.copy(balance = u.balance + req.amount, totalDeposit = u.totalDeposit + req.amount) else u
+                }
+            }
+            if (req.userId == _userProfile.value.accountId) {
+                _userProfile.update { it.copy(balance = it.balance + req.amount) }
+            }
+        }
+
+        logAudit("FINANCE_APPROVE", req.id, "Approved ${req.type.name} of ₹${req.amount} for ${req.username}")
+        return true
+    }
+
+    fun rejectFinancialRequest(requestId: String, reason: String): Boolean {
+        val req = _financialRequests.value.find { it.id == requestId } ?: return false
+        if (req.status != RequestStatus.PENDING) return false
+
+        _financialRequests.update { list ->
+            list.map {
+                if (it.id == requestId) it.copy(status = RequestStatus.REJECTED, remarks = reason) else it
+            }
+        }
+
+        // If rejection is for withdrawal, refund the user
+        if (req.type == FinancialRequestType.WITHDRAWAL) {
+            _managedUsers.update { users ->
+                users.map { u ->
+                    if (u.id == req.userId) u.copy(balance = u.balance + req.amount) else u
+                }
+            }
+            if (req.userId == _userProfile.value.accountId) {
+                _userProfile.update { it.copy(balance = it.balance + req.amount) }
+            }
+        }
+
+        logAudit("FINANCE_REJECT", req.id, "Rejected ${req.type.name} of ₹${req.amount} (${req.username}). Reason: $reason")
+        return true
+    }
+
+    fun toggleUserBlockStatus(userId: String) {
+        _managedUsers.update { users ->
+            users.map { u ->
+                if (u.id == userId) {
+                    val newBlocked = !u.isBlocked
+                    logAudit("USER_STATUS_CHANGE", u.id, "User ${u.username} blocked status changed to $newBlocked")
+                    u.copy(isBlocked = newBlocked)
+                } else u
+            }
+        }
+    }
+
+    fun toggleUserBettingSuspension(userId: String) {
+        _managedUsers.update { users ->
+            users.map { u ->
+                if (u.id == userId) {
+                    val newSuspended = !u.isBettingSuspended
+                    logAudit("BETTING_SUSPENSION", u.id, "User ${u.username} betting suspended: $newSuspended")
+                    u.copy(isBettingSuspended = newSuspended)
+                } else u
+            }
+        }
+    }
+
+    fun adjustUserBalance(userId: String, amountDelta: Long, reason: String) {
+        _managedUsers.update { users ->
+            users.map { u ->
+                if (u.id == userId) {
+                    val newBal = (u.balance + amountDelta).coerceAtLeast(0)
+                    logAudit("ADMIN_BALANCE_ADJUST", u.id, "Adjusted balance by ₹$amountDelta. Reason: $reason. New balance: ₹$newBal")
+                    u.copy(balance = newBal)
+                } else u
+            }
+        }
+        if (userId == _userProfile.value.accountId) {
+            _userProfile.update { it.copy(balance = (it.balance + amountDelta).coerceAtLeast(0)) }
+        }
+    }
+
+    fun updateMatchOddsByAdmin(matchId: String, teamABack: Double, teamALay: Double, teamBBack: Double, teamBLay: Double) {
+        _matches.update { list ->
+            list.map { m ->
+                if (m.id == matchId) {
+                    logAudit("ADMIN_ODDS_UPDATE", matchId, "Adjusted market odds for ${m.teamA} vs ${m.teamB}")
+                    m.copy(
+                        matchOdds = m.matchOdds.copy(
+                            teamABack = teamABack,
+                            teamALay = teamALay,
+                            teamBBack = teamBBack,
+                            teamBLay = teamBLay
+                        )
+                    )
+                } else m
+            }
+        }
+    }
+
+    fun updateMatchStatusByAdmin(matchId: String, newStatus: MatchStatus) {
+        _matches.update { list ->
+            list.map { m ->
+                if (m.id == matchId) {
+                    logAudit("MATCH_STATUS_CHANGE", matchId, "Changed match status of ${m.teamA} vs ${m.teamB} to ${newStatus.name}")
+                    m.copy(status = newStatus)
+                } else m
+            }
+        }
+    }
+
+    fun settleMatchResult(matchId: String, winningTeam: String) {
+        // Settle all open bets on this match
+        val openBets = _userBets.value.filter { it.matchId == matchId && it.status == BetStatus.OPEN }
+        var totalWonPnl = 0L
+
+        _userBets.update { list ->
+            list.map { bet ->
+                if (bet.matchId == matchId && bet.status == BetStatus.OPEN) {
+                    val isWinner = bet.selectionName.contains(winningTeam, ignoreCase = true)
+                    if (isWinner) {
+                        val profit = bet.potentialProfit
+                        totalWonPnl += (profit + bet.liability)
+                        bet.copy(status = BetStatus.WON, settledPnl = profit)
+                    } else {
+                        bet.copy(status = BetStatus.LOST, settledPnl = -bet.liability)
+                    }
+                } else bet
+            }
+        }
+
+        if (totalWonPnl > 0) {
+            _userProfile.update {
+                it.copy(
+                    balance = it.balance + totalWonPnl,
+                    totalPnl = it.totalPnl + totalWonPnl
+                )
+            }
+        }
+
+        _matches.update { list ->
+            list.map { m ->
+                if (m.id == matchId) {
+                    m.copy(status = MatchStatus.COMPLETED, statusMessage = "Match Ended: $winningTeam won the match")
+                } else m
+            }
+        }
+
+        logAudit("SETTLE_MATCH", matchId, "Settled match result. Winner: $winningTeam. Settled ${openBets.size} bets.")
+    }
+
+    fun addNewMatch(newMatch: CricketMatch) {
+        _matches.update { listOf(newMatch) + it }
+        logAudit("ADD_MATCH", newMatch.id, "Added new fixture: ${newMatch.teamA} vs ${newMatch.teamB}")
+    }
+
+    fun updateFFTournamentRoom(tourneyId: String, roomId: String, password: String) {
+        _ffTournaments.update { list ->
+            list.map { t ->
+                if (t.id == tourneyId) {
+                    t.copy(roomId = roomId, roomPassword = password)
+                } else t
+            }
+        }
+        logAudit("FF_ROOM_UPDATE", tourneyId, "Updated Room ID to $roomId and Pass to $password")
+    }
+
+    fun updateFFTournamentStatus(tourneyId: String, status: FFTournamentStatus) {
+        _ffTournaments.update { list ->
+            list.map { t ->
+                if (t.id == tourneyId) {
+                    t.copy(status = status)
+                } else t
+            }
+        }
+        logAudit("FF_STATUS_UPDATE", tourneyId, "Updated tournament status to ${status.name}")
+    }
+
+    private fun logAudit(action: String, target: String, details: String) {
+        val newLog = AdminAuditLog(
+            id = "LOG-${UUID.randomUUID().toString().take(6).uppercase()}",
+            action = action,
+            target = target,
+            details = details,
+            timestamp = "Just now"
+        )
+        _auditLogs.update { (listOf(newLog) + it).take(50) }
+    }
+
     fun registerForFFTournament(tournamentId: String, ign: String, uid: String, teamName: String?): Boolean {
         val tournament = _ffTournaments.value.find { it.id == tournamentId } ?: return false
         val currentBalance = _userProfile.value.balance
@@ -833,6 +1044,153 @@ class ExchangeRepository {
                     FFLeaderboardEntry(4, "Shadow Ninjas", "66291048", "SHD", 11, 7, 18, 5000),
                     FFLeaderboardEntry(5, "Crimson Wolves", "55192038", "CW", 8, 6, 14, 3000)
                 )
+            )
+        )
+    }
+
+    private fun getInitialManagedUsers(): List<ManagedUser> {
+        return listOf(
+            ManagedUser(
+                id = "USR-99410",
+                username = "Premium Member (You)",
+                phone = "+91 98765 43210",
+                balance = 85000,
+                exposure = 5000,
+                totalDeposit = 150000,
+                totalWithdraw = 65000,
+                totalBets = 18,
+                winRate = 75,
+                tier = "VIP PLATINUM",
+                kycStatus = KycStatus.VERIFIED
+            ),
+            ManagedUser(
+                id = "USR-88219",
+                username = "Rahul Sharma",
+                phone = "+91 98112 34567",
+                balance = 142000,
+                exposure = 20000,
+                totalDeposit = 300000,
+                totalWithdraw = 158000,
+                totalBets = 42,
+                winRate = 68,
+                tier = "VIP GOLD",
+                kycStatus = KycStatus.VERIFIED
+            ),
+            ManagedUser(
+                id = "USR-77312",
+                username = "Aakash Verma",
+                phone = "+91 99201 88472",
+                balance = 24000,
+                exposure = 0,
+                totalDeposit = 50000,
+                totalWithdraw = 26000,
+                totalBets = 11,
+                winRate = 54,
+                tier = "SILVER",
+                kycStatus = KycStatus.PENDING
+            ),
+            ManagedUser(
+                id = "USR-66409",
+                username = "Deepak Patel",
+                phone = "+91 97234 11094",
+                balance = 8200,
+                exposure = 3000,
+                totalDeposit = 20000,
+                totalWithdraw = 11800,
+                totalBets = 8,
+                winRate = 50,
+                tier = "BRONZE",
+                kycStatus = KycStatus.VERIFIED
+            ),
+            ManagedUser(
+                id = "USR-55102",
+                username = "Suresh Raina (Flagged)",
+                phone = "+91 96102 99381",
+                balance = 0,
+                exposure = 0,
+                totalDeposit = 10000,
+                totalWithdraw = 0,
+                totalBets = 3,
+                winRate = 33,
+                tier = "BRONZE",
+                isBlocked = true,
+                kycStatus = KycStatus.REJECTED
+            )
+        )
+    }
+
+    private fun getInitialFinancialRequests(): List<FinancialRequest> {
+        return listOf(
+            FinancialRequest(
+                id = "REQ-DEP-9912",
+                userId = "USR-88219",
+                username = "Rahul Sharma",
+                type = FinancialRequestType.DEPOSIT,
+                amount = 25000,
+                paymentMethod = "UPI (Google Pay)",
+                transactionRef = "UPI/6281902847/GPay",
+                requestTime = "10 Mins Ago",
+                status = RequestStatus.PENDING
+            ),
+            FinancialRequest(
+                id = "REQ-WDR-7741",
+                userId = "USR-77312",
+                username = "Aakash Verma",
+                type = FinancialRequestType.WITHDRAWAL,
+                amount = 15000,
+                paymentMethod = "IMPS Bank Transfer (HDFC Bank)",
+                transactionRef = "A/C: 501002938472 / HDFC0000123",
+                requestTime = "25 Mins Ago",
+                status = RequestStatus.PENDING
+            ),
+            FinancialRequest(
+                id = "REQ-DEP-6638",
+                userId = "USR-66409",
+                username = "Deepak Patel",
+                type = FinancialRequestType.DEPOSIT,
+                amount = 10000,
+                paymentMethod = "PhonePe UPI",
+                transactionRef = "UPI/9920194827/PhonePe",
+                requestTime = "45 Mins Ago",
+                status = RequestStatus.PENDING
+            ),
+            FinancialRequest(
+                id = "REQ-WDR-5521",
+                userId = "USR-99410",
+                username = "Premium Member",
+                type = FinancialRequestType.WITHDRAWAL,
+                amount = 20000,
+                paymentMethod = "Paytm UPI",
+                transactionRef = "paytm-9876543210@paytm",
+                requestTime = "2 Hours Ago",
+                status = RequestStatus.APPROVED,
+                remarks = "Processed via Instant IMPS"
+            )
+        )
+    }
+
+    private fun getInitialAuditLogs(): List<AdminAuditLog> {
+        return listOf(
+            AdminAuditLog(
+                id = "LOG-101",
+                action = "SYSTEM_START",
+                target = "Exchange Engine",
+                details = "Master Trading Gateway & Liquidity Pool initialised.",
+                timestamp = "Today 08:00 AM"
+            ),
+            AdminAuditLog(
+                id = "LOG-102",
+                action = "ODDS_AUTO_FEED",
+                target = "T20 International Final",
+                details = "Live Betfair API sync active. 2.0s refresh cycle.",
+                timestamp = "Today 08:30 AM"
+            ),
+            AdminAuditLog(
+                id = "LOG-103",
+                action = "FINANCE_SETTLED",
+                target = "USR-99410",
+                details = "Instant withdrawal payout of ₹20,000 completed.",
+                timestamp = "2 Hours Ago"
             )
         )
     }
