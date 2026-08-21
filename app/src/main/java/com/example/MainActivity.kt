@@ -54,6 +54,7 @@ fun ReddyBookApp(
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
     val expertTips by viewModel.expertTips.collectAsStateWithLifecycle()
     val communityChats by viewModel.communityChats.collectAsStateWithLifecycle()
+    val ffTournaments by viewModel.ffTournaments.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -86,6 +87,7 @@ fun ReddyBookApp(
                     val isSelected = uiState.selectedTab == tab
                     val icon = when (tab) {
                         AppTab.EXCHANGE -> Icons.Default.SportsCricket
+                        AppTab.FREE_FIRE -> Icons.Default.SportsEsports
                         AppTab.MATCH_CENTER -> Icons.Default.Assessment
                         AppTab.CALCULATOR -> Icons.Default.Calculate
                         AppTab.PASSBOOK -> Icons.Default.ReceiptLong
@@ -105,7 +107,8 @@ fun ReddyBookApp(
                         label = {
                             Text(
                                 text = tab.title,
-                                fontSize = 10.sp,
+                                fontSize = 9.sp,
+                                maxLines = 1,
                                 fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium
                             )
                         },
@@ -152,7 +155,22 @@ fun ReddyBookApp(
                         onMatchClick = { viewModel.selectMatch(it) },
                         onOddsClick = { match, selection, market, betType, odds ->
                             viewModel.openBetSlip(match, selection, market, betType, odds)
-                        }
+                        },
+                        onNavigateToFreeFire = { viewModel.selectTab(AppTab.FREE_FIRE) }
+                    )
+                }
+                AppTab.FREE_FIRE -> {
+                    FreeFireTournamentScreen(
+                        tournaments = ffTournaments,
+                        userProfile = userProfile,
+                        selectedModeFilter = uiState.selectedFFModeFilter,
+                        selectedStatusFilter = uiState.selectedFFStatusFilter,
+                        onModeFilterSelected = { viewModel.setFFModeFilter(it) },
+                        onStatusFilterSelected = { viewModel.setFFStatusFilter(it) },
+                        onRegisterClick = { viewModel.openFFRegisterDialog(it) },
+                        onViewRoomCredentials = { viewModel.openFFRoomCredentials(it) },
+                        onViewLeaderboard = { viewModel.openFFLeaderboard(it) },
+                        onHostTournamentClick = { viewModel.openFFHostDialog(true) }
                     )
                 }
                 AppTab.MATCH_CENTER -> {
@@ -222,6 +240,53 @@ fun ReddyBookApp(
                     onDismiss = { viewModel.openWithdrawDialog(false) },
                     onConfirmWithdraw = { amt, dest ->
                         viewModel.withdrawFunds(amt, dest)
+                    }
+                )
+            }
+
+            // Free Fire Registration Dialog
+            if (uiState.isFFRegisterDialogOpen) {
+                val selectedTourney = ffTournaments.find { it.id == uiState.selectedFFTourneyId }
+                if (selectedTourney != null) {
+                    FFRegisterDialog(
+                        tournament = selectedTourney,
+                        userBalance = userProfile.balance,
+                        onDismiss = { viewModel.closeFFRegisterDialog() },
+                        onConfirm = { ign, uid, team ->
+                            viewModel.confirmFFRegistration(selectedTourney.id, ign, uid, team)
+                        }
+                    )
+                }
+            }
+
+            // Free Fire Room Credentials Dialog
+            if (uiState.isFFRoomCredentialsOpen) {
+                val selectedTourney = ffTournaments.find { it.id == uiState.selectedFFTourneyId }
+                if (selectedTourney != null) {
+                    FFRoomCredentialsDialog(
+                        tournament = selectedTourney,
+                        onDismiss = { viewModel.closeFFRoomCredentials() }
+                    )
+                }
+            }
+
+            // Free Fire Leaderboard Dialog
+            if (uiState.isFFLeaderboardOpen) {
+                val selectedTourney = ffTournaments.find { it.id == uiState.selectedFFTourneyId }
+                if (selectedTourney != null) {
+                    FFLeaderboardDialog(
+                        tournament = selectedTourney,
+                        onDismiss = { viewModel.closeFFLeaderboard() }
+                    )
+                }
+            }
+
+            // Free Fire Host Custom Tournament Dialog
+            if (uiState.isFFHostDialogOpen) {
+                FFHostCustomTournamentDialog(
+                    onDismiss = { viewModel.openFFHostDialog(false) },
+                    onConfirm = { title, mode, map, fee, prize, slots ->
+                        viewModel.hostCustomFFTournament(title, mode, map, fee, prize, slots)
                     }
                 )
             }

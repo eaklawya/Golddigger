@@ -41,6 +41,55 @@ class ExchangeRepository {
     private val _communityChats = MutableStateFlow<List<CommunityChat>>(getInitialChats())
     val communityChats: StateFlow<List<CommunityChat>> = _communityChats.asStateFlow()
 
+    private val _ffTournaments = MutableStateFlow<List<FreeFireTournament>>(getInitialFFTournaments())
+    val ffTournaments: StateFlow<List<FreeFireTournament>> = _ffTournaments.asStateFlow()
+
+    fun registerForFFTournament(tournamentId: String, ign: String, uid: String, teamName: String?): Boolean {
+        val tournament = _ffTournaments.value.find { it.id == tournamentId } ?: return false
+        val currentBalance = _userProfile.value.balance
+
+        if (tournament.entryFee > 0 && currentBalance < tournament.entryFee) {
+            return false
+        }
+
+        // Deduct entry fee if > 0
+        if (tournament.entryFee > 0) {
+            val newBalance = currentBalance - tournament.entryFee
+            _userProfile.update { it.copy(balance = newBalance) }
+            val tx = WalletTransaction(
+                id = "TX-FF-${System.currentTimeMillis() % 100000}",
+                type = TransactionType.WITHDRAWAL,
+                amount = tournament.entryFee,
+                referenceId = "ENTRY-${tournament.id.uppercase()}",
+                description = "Free Fire Tournament Entry: ${tournament.title}",
+                balanceAfter = newBalance
+            )
+            _transactions.update { listOf(tx) + it }
+        }
+
+        _ffTournaments.update { list ->
+            list.map { tourney ->
+                if (tourney.id == tournamentId) {
+                    val updatedSlots = (tourney.slotsFilled + 1).coerceAtMost(tourney.slotsTotal)
+                    tourney.copy(
+                        isUserRegistered = true,
+                        slotsFilled = updatedSlots,
+                        registeredPlayerName = ign,
+                        registeredPlayerUid = uid,
+                        registeredTeamName = teamName ?: ign
+                    )
+                } else {
+                    tourney
+                }
+            }
+        }
+        return true
+    }
+
+    fun createCustomFFTournament(newTourney: FreeFireTournament) {
+        _ffTournaments.update { listOf(newTourney) + it }
+    }
+
     // Interactive Ball Simulator
     fun simulateNextBall(matchId: String) {
         _matches.update { list ->
@@ -646,6 +695,145 @@ class ExchangeRepository {
             CommunityChat("c3", "Rahul_Trader", "PLATINUM", "Great entry on Lay Australia at 3.30 earlier. Book is fully green on both sides!", "3m ago"),
             CommunityChat("c4", "Suraj_Exchange", "VIP", "Any tips for CSK vs MI last 5 overs?", "5m ago"),
             CommunityChat("c5", "Official 24/7 Agent", "VERIFIED DESK", "MI needs 37 from 26 balls. RRR is manageable. Keep eye on Fancy session odds.", "4m ago", isAgent = true)
+        )
+    }
+
+    private fun getInitialFFTournaments(): List<FreeFireTournament> {
+        return listOf(
+            FreeFireTournament(
+                id = "ff_tourney_01",
+                title = "Free Fire Bermuda Pro Championship",
+                subtitle = "Grand 4v4 Squad Battle Royale • Daily High-Stakes",
+                mode = FFTournamentMode.SQUAD,
+                mapName = "Bermuda",
+                prizePool = 75000,
+                firstPrize = 35000,
+                secondPrize = 20000,
+                thirdPrize = 10000,
+                perKillBonus = 50,
+                entryFee = 100,
+                slotsTotal = 48,
+                slotsFilled = 44,
+                status = FFTournamentStatus.REGISTERING,
+                startTimeText = "Today at 9:00 PM IST",
+                serverRegion = "India Server (IND)",
+                roomId = "FF-882910",
+                roomPassword = "BOOYAH_PRO_99",
+                isUserRegistered = false,
+                leaderboard = listOf(
+                    FFLeaderboardEntry(1, "Total Gaming Elite", "78491024", "TG", 18, 12, 30, 35000),
+                    FFLeaderboardEntry(2, "GodLike Esports", "69201948", "GOD", 14, 9, 23, 20000),
+                    FFLeaderboardEntry(3, "Team Elite India", "91028374", "ELITE", 11, 8, 19, 10000),
+                    FFLeaderboardEntry(4, "Orangutan FF", "83719203", "OG", 9, 7, 16, 4000),
+                    FFLeaderboardEntry(5, "Nigma Galaxy", "55192038", "NGX", 7, 6, 13, 2500)
+                )
+            ),
+            FreeFireTournament(
+                id = "ff_tourney_02",
+                title = "Clash Squad 4v4 Fast Knockout",
+                subtitle = "7-Round Rapid Clash Squad Arena • Direct Elimination",
+                mode = FFTournamentMode.CLASH_SQUAD,
+                mapName = "Kalahari",
+                prizePool = 30000,
+                firstPrize = 18000,
+                secondPrize = 8000,
+                thirdPrize = 4000,
+                perKillBonus = 25,
+                entryFee = 50,
+                slotsTotal = 16,
+                slotsFilled = 16,
+                status = FFTournamentStatus.LIVE,
+                startTimeText = "🔴 LIVE NOW • Round 5 of 7",
+                serverRegion = "India Server (IND)",
+                roomId = "CS-441092",
+                roomPassword = "CSQUAD_FAST_26",
+                isUserRegistered = true,
+                registeredPlayerName = "RB_ProSniper",
+                registeredPlayerUid = "99410823",
+                registeredTeamName = "ReddyBook Vipers",
+                leaderboard = listOf(
+                    FFLeaderboardEntry(1, "ReddyBook Vipers", "99410823", "RB", 22, 14, 36, 18000, isUser = true),
+                    FFLeaderboardEntry(2, "Dark Phoenix 4v4", "66291048", "DPX", 16, 10, 26, 8000),
+                    FFLeaderboardEntry(3, "Headshot Kings", "88291039", "HSK", 12, 8, 20, 4000),
+                    FFLeaderboardEntry(4, "Alpha Predators", "77192038", "ALPHA", 10, 6, 16, 2000)
+                )
+            ),
+            FreeFireTournament(
+                id = "ff_tourney_03",
+                title = "Headshot Master Solo Deathmatch",
+                subtitle = "1vAll Purgatory Solo Battle • Highest Kills Bounty",
+                mode = FFTournamentMode.SOLO,
+                mapName = "Purgatory",
+                prizePool = 25000,
+                firstPrize = 12000,
+                secondPrize = 6000,
+                thirdPrize = 3000,
+                perKillBonus = 40,
+                entryFee = 25,
+                slotsTotal = 48,
+                slotsFilled = 38,
+                status = FFTournamentStatus.REGISTERING,
+                startTimeText = "Tonight at 10:30 PM IST",
+                serverRegion = "India Server (IND)",
+                roomId = "FF-772910",
+                roomPassword = "SOLO_HEADSHOT_77",
+                isUserRegistered = false,
+                leaderboard = listOf(
+                    FFLeaderboardEntry(1, "AWM_King_Rohan", "66401928", "SNIPER", 12, 12, 24, 12000),
+                    FFLeaderboardEntry(2, "OneTap_Aayush", "88391029", "1TAP", 9, 9, 18, 6000),
+                    FFLeaderboardEntry(3, "DesertEagle_God", "77291038", "GOD", 8, 8, 16, 3000)
+                )
+            ),
+            FreeFireTournament(
+                id = "ff_tourney_04",
+                title = "Free Fire Rookie Cup (FREE ENTRY ₹0)",
+                subtitle = "Sponsored Free Tournament for All Players • Zero Entry Fee",
+                mode = FFTournamentMode.SQUAD,
+                mapName = "Alpine",
+                prizePool = 10000,
+                firstPrize = 5000,
+                secondPrize = 3000,
+                thirdPrize = 2000,
+                perKillBonus = 15,
+                entryFee = 0,
+                slotsTotal = 48,
+                slotsFilled = 48,
+                status = FFTournamentStatus.UPCOMING,
+                startTimeText = "Tomorrow at 5:00 PM IST",
+                serverRegion = "India Server (IND)",
+                roomId = "FF-FREE-1029",
+                roomPassword = "FREE_ROOKIE_00",
+                isUserRegistered = false,
+                leaderboard = emptyList()
+            ),
+            FreeFireTournament(
+                id = "ff_tourney_05",
+                title = "NexTerra Duo Grand Showdown",
+                subtitle = "High-Tier Duo Series • Premium Cashout & Trophy",
+                mode = FFTournamentMode.DUO,
+                mapName = "NexTerra",
+                prizePool = 120000,
+                firstPrize = 60000,
+                secondPrize = 35000,
+                thirdPrize = 15000,
+                perKillBonus = 100,
+                entryFee = 200,
+                slotsTotal = 24,
+                slotsFilled = 24,
+                status = FFTournamentStatus.COMPLETED,
+                startTimeText = "Completed Today (Official Payout Done)",
+                serverRegion = "India Server (IND)",
+                roomId = "FF-NEX-9920",
+                roomPassword = "NEX_PRO_FINALS",
+                isUserRegistered = false,
+                leaderboard = listOf(
+                    FFLeaderboardEntry(1, "Vortex Duo (Ritik & Samar)", "99102834", "VTX", 26, 12, 38, 60000),
+                    FFLeaderboardEntry(2, "Toxic Strikers", "77192039", "TOXIC", 19, 9, 28, 35000),
+                    FFLeaderboardEntry(3, "Inferno Esports", "88291039", "INF", 15, 8, 23, 15000),
+                    FFLeaderboardEntry(4, "Shadow Ninjas", "66291048", "SHD", 11, 7, 18, 5000),
+                    FFLeaderboardEntry(5, "Crimson Wolves", "55192038", "CW", 8, 6, 14, 3000)
+                )
+            )
         )
     }
 }

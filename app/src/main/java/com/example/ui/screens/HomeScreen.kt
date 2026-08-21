@@ -43,6 +43,7 @@ fun HomeScreen(
     onSearchChanged: (String) -> Unit,
     onMatchClick: (String) -> Unit,
     onOddsClick: (CricketMatch, String, String, BetType, Double) -> Unit,
+    onNavigateToFreeFire: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val filteredMatches = matches.filter { match ->
@@ -140,6 +141,85 @@ fun HomeScreen(
                             fontSize = 10.sp
                         )
                     }
+                }
+            }
+        }
+
+        // Free Fire Tournament Quick Launch Card
+        item {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB800).copy(alpha = 0.4f)),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF2B0E11)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .clickable { onNavigateToFreeFire() }
+                    .testTag("home_free_fire_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            color = Color(0xFFFFB800),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "🔥 FF",
+                                color = Color.Black,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "FREE FIRE TOURNAMENTS",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Surface(
+                                    color = LivePulseRed,
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        text = "LIVE",
+                                        color = Color.White,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Daily ₹2,50,000+ Prize Pool • Solo, Duo & Squad 4v4",
+                                color = Color(0xFFFFD54F),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Open Free Fire",
+                        tint = Color(0xFFFFB800),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }

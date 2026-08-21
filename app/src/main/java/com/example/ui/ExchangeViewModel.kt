@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 
 enum class AppTab(val title: String, val iconName: String) {
     EXCHANGE("In-Play", "sports"),
+    FREE_FIRE("Free Fire", "sports_esports"),
     MATCH_CENTER("Match Center", "analytics"),
     CALCULATOR("Bookie Tools", "calculate"),
     PASSBOOK("My Ledger", "receipt_long"),
@@ -52,7 +53,16 @@ data class ExchangeUiState(
     val enteredPin: String = "",
     val pinError: String? = null,
     val notificationMessage: String? = null,
-    val calculatorState: CalculatorState = CalculatorState()
+    val calculatorState: CalculatorState = CalculatorState(),
+    
+    // Free Fire Tournament State
+    val selectedFFTourneyId: String? = null,
+    val selectedFFModeFilter: FFTournamentMode = FFTournamentMode.ALL,
+    val selectedFFStatusFilter: FFTournamentStatus? = null,
+    val isFFRegisterDialogOpen: Boolean = false,
+    val isFFRoomCredentialsOpen: Boolean = false,
+    val isFFLeaderboardOpen: Boolean = false,
+    val isFFHostDialogOpen: Boolean = false
 )
 
 class ExchangeViewModel(
@@ -65,6 +75,7 @@ class ExchangeViewModel(
     val transactions = repository.transactions
     val expertTips = repository.expertTips
     val communityChats = repository.communityChats
+    val ffTournaments = repository.ffTournaments
 
     private val _uiState = MutableStateFlow(ExchangeUiState())
     val uiState: StateFlow<ExchangeUiState> = _uiState.asStateFlow()
@@ -258,6 +269,102 @@ class ExchangeViewModel(
                     )
                 )
             }
+        }
+    }
+
+    // Free Fire Tournament Actions
+    fun selectFFTournament(tourneyId: String) {
+        _uiState.update { it.copy(selectedFFTourneyId = tourneyId) }
+    }
+
+    fun setFFModeFilter(mode: FFTournamentMode) {
+        _uiState.update { it.copy(selectedFFModeFilter = mode) }
+    }
+
+    fun setFFStatusFilter(status: FFTournamentStatus?) {
+        _uiState.update { it.copy(selectedFFStatusFilter = status) }
+    }
+
+    fun openFFRegisterDialog(tourneyId: String) {
+        _uiState.update { it.copy(selectedFFTourneyId = tourneyId, isFFRegisterDialogOpen = true) }
+    }
+
+    fun closeFFRegisterDialog() {
+        _uiState.update { it.copy(isFFRegisterDialogOpen = false) }
+    }
+
+    fun confirmFFRegistration(tourneyId: String, ign: String, uid: String, teamName: String?) {
+        val success = repository.registerForFFTournament(tourneyId, ign, uid, teamName)
+        if (success) {
+            _uiState.update {
+                it.copy(
+                    isFFRegisterDialogOpen = false,
+                    notificationMessage = "🎉 Successfully registered for Free Fire Tournament! Room ID will open before start."
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(notificationMessage = "❌ Insufficient wallet balance for entry fee! Please deposit funds.")
+            }
+        }
+    }
+
+    fun openFFRoomCredentials(tourneyId: String) {
+        _uiState.update { it.copy(selectedFFTourneyId = tourneyId, isFFRoomCredentialsOpen = true) }
+    }
+
+    fun closeFFRoomCredentials() {
+        _uiState.update { it.copy(isFFRoomCredentialsOpen = false) }
+    }
+
+    fun openFFLeaderboard(tourneyId: String) {
+        _uiState.update { it.copy(selectedFFTourneyId = tourneyId, isFFLeaderboardOpen = true) }
+    }
+
+    fun closeFFLeaderboard() {
+        _uiState.update { it.copy(isFFLeaderboardOpen = false) }
+    }
+
+    fun openFFHostDialog(open: Boolean) {
+        _uiState.update { it.copy(isFFHostDialogOpen = open) }
+    }
+
+    fun hostCustomFFTournament(
+        title: String,
+        mode: FFTournamentMode,
+        map: String,
+        entryFee: Long,
+        prizePool: Long,
+        slots: Int
+    ) {
+        val newTourney = FreeFireTournament(
+            id = "ff_custom_${System.currentTimeMillis() % 100000}",
+            title = title,
+            subtitle = "Custom Community Tournament • Host: ${userProfile.value.holderName}",
+            mode = mode,
+            mapName = map,
+            prizePool = prizePool,
+            firstPrize = (prizePool * 0.5).toLong(),
+            secondPrize = (prizePool * 0.3).toLong(),
+            thirdPrize = (prizePool * 0.2).toLong(),
+            perKillBonus = if (entryFee > 0) (entryFee * 0.3).toLong() else 10,
+            entryFee = entryFee,
+            slotsTotal = slots,
+            slotsFilled = 1,
+            status = FFTournamentStatus.REGISTERING,
+            startTimeText = "Starting in 30 Mins",
+            roomId = "FF-${(100000..999999).random()}",
+            roomPassword = "BOOYAH_${(100..999).random()}",
+            isUserRegistered = true,
+            registeredPlayerName = userProfile.value.holderName,
+            registeredPlayerUid = "99410823"
+        )
+        repository.createCustomFFTournament(newTourney)
+        _uiState.update {
+            it.copy(
+                isFFHostDialogOpen = false,
+                notificationMessage = "🔥 Custom Free Fire Tournament '$title' Created Successfully!"
+            )
         }
     }
 }
